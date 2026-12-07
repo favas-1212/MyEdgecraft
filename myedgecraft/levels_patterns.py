@@ -7,6 +7,7 @@ high-probability candlestick reversals and classical chart formations.
 from typing import List, Dict, Any, Tuple
 import numpy as np
 import pandas as pd
+from scipy import signal, stats
 
 
 def find_swing_points(df: pd.DataFrame, window: int = 4) -> Tuple[List[int], List[int]]:
@@ -29,23 +30,53 @@ def find_swing_points(df: pd.DataFrame, window: int = 4) -> Tuple[List[int], Lis
     return highs, lows
 
 
+def _compute_kde_hvn_levels(df: pd.DataFrame) -> List[float]:
+    """
+    Computes Volume-Weighted Kernel Density Estimation (KDE) over price action
+    and extracts High-Volume Nodes (local maxima) as institutional Floors/Ceilings.
+    """
+    p_min = float(df["Low"].min())
+    p_max = float(df["High"].max())
+    if p_max - p_min <= 1e-10 or len(df) < 15:
+        return []
+
+    vols = df["Volume"].values.astype(float)
+    vols = np.where(vols > 0, vols, 1.0)
+    prices = np.concatenate([df["Low"].values, df["High"].values, df["Close"].values]).astype(float)
+    weights = np.concatenate([vols, vols, vols * 1.5])
+    weights = weights / np.sum(weights)
+
+    try:
+        kde = stats.gaussian_kde(prices, bw_method=0.16, weights=weights)
+        grid = np.linspace(p_min, p_max, 200)
+        density = kde(grid)
+        peaks, _ = signal.find_peaks(density, distance=10, prominence=float(np.max(density)) * 0.08)
+        return [float(grid[idx]) for idx in peaks]
+    except Exception:
+        return []
+
+
 def detect_support_resistance(df: pd.DataFrame, num_levels: int = 6) -> Dict[str, List[float]]:
     """
-    Identifies horizontal Support (Floors) and Resistance (Ceilings).
+    Identifies horizontal Support (Floors) and Resistance (Ceilings) using
+    Volume-Weighted KDE High-Volume Nodes + multi-window swing extremes.
     Guarantees both floors below current price and ceilings above current price.
     """
     close_price = float(df["Close"].iloc[-1])
     period_min = float(df["Low"].min())
     period_max = float(df["High"].max())
 
-    swing_prices: List[float] = []
+    # 1. Volume-Weighted KDE High-Volume Nodes
+    kde_peaks = _compute_kde_hvn_levels(df)
+
+    # 2. Structural Swing Highs/Lows + Recent 25-bar Extremes
+    swing_prices: List[float] = list(kde_peaks)
     for w in (3, 4, 5):
         highs, lows = find_swing_points(df, window=w)
         swing_prices.extend(float(df["High"].iloc[i]) for i in highs)
         swing_prices.extend(float(df["Low"].iloc[i]) for i in lows)
 
     swing_prices.extend([period_min, period_max])
-
     recent = df.iloc[-25:]
     swing_prices.extend([float(recent["Low"].min()), float(recent["High"].max())])
     swing_prices = sorted(set(swing_prices))
@@ -55,23 +86,38 @@ def detect_support_resistance(df: pd.DataFrame, num_levels: int = 6) -> Dict[str
 
     selected: List[float] = []
 
+    # Prioritize nearest KDE HVN / swing floor below price + period floor
     if sups:
+        kde_sups = [p for p in kde_peaks if p < close_price * 0.999]
+        nearest_floor = max(kde_sups) if kde_sups else sups[-1]
+        # Ensure we don't miss a closer swing low
+        if sups[-1] > nearest_floor and (close_price - sups[-1]) / close_price < 0.015:
+            nearest_floor = sups[-1]
         lowest_floor = sups[0]
-        nearest_floor = sups[-1]
         selected.append(lowest_floor)
-        if nearest_floor != lowest_floor and abs(nearest_floor - lowest_floor) / close_price > 0.004:
+        if abs(nearest_floor - lowest_floor) / close_price > 0.004:
             selected.append(nearest_floor)
     else:
         selected.append(period_min * 0.99)
 
     if ress:
-        nearest_ceiling = ress[0]
+        kde_ress = [p for p in kde_peaks if p > close_price * 1.001]
+        nearest_ceiling = min(kde_ress) if kde_ress else ress[0]
+        if ress[0] < nearest_ceiling and (ress[0] - close_price) / close_price < 0.015:
+            nearest_ceiling = ress[0]
         highest_ceiling = ress[-1]
         selected.append(nearest_ceiling)
-        if highest_ceiling != nearest_ceiling and abs(highest_ceiling - nearest_ceiling) / close_price > 0.004:
+        if abs(highest_ceiling - nearest_ceiling) / close_price > 0.004:
             selected.append(highest_ceiling)
     else:
         selected.append(period_max * 1.01)
+
+    # Fill intermediate levels prioritizing KDE peaks first
+    for pk in kde_peaks:
+        if len(selected) >= num_levels:
+            break
+        if not any(abs(pk - lvl) / close_price < 0.008 for lvl in selected):
+            selected.append(pk)
 
     if len(selected) < num_levels and len(swing_prices) >= num_levels:
         clusters = np.array_split(swing_prices, num_levels)
@@ -87,6 +133,7 @@ def detect_support_resistance(df: pd.DataFrame, num_levels: int = 6) -> Dict[str
     return {
         "floors": floors,
         "ceilings": ceilings,
+        "kde_peaks": sorted(kde_peaks),
         "all_levels": sorted(floors + ceilings),
     }
 

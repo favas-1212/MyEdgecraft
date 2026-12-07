@@ -84,7 +84,12 @@ python run_scanner.py --coins ETHUSDT SUIUSDT --interval 15m
 python run_scanner.py --watch 60 --capital 3000 --leverage 3
 ```
 
-### 3. Run Automated Tests
+### 3. Run the 1,000-Candle Historical Backtester
+```powershell
+python run_backtest.py --interval 15m --candles 1000
+```
+
+### 4. Run Automated Tests
 ```bash
 python -m unittest discover -s tests -v
 ```

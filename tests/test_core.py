@@ -10,14 +10,15 @@ import unittest
 import pandas as pd
 
 from myedgecraft.market_data import normalize_binance_symbol, generate_synthetic_ohlcv
-from myedgecraft.indicators import compute_indicators
+from myedgecraft.indicators import compute_indicators, compute_quant_regime
 from myedgecraft.levels_patterns import (
     detect_support_resistance,
     detect_candlestick_patterns,
     detect_chart_formations,
 )
-from myedgecraft.risk_engine import evaluate_trade_setup
+from myedgecraft.risk_engine import evaluate_trade_setup, compute_fractional_kelly
 from myedgecraft.vision_engine import render_annotated_chart
+from myedgecraft.backtester import run_walk_forward_backtest
 
 
 class TestMyEdgeCraftCore(unittest.TestCase):
@@ -30,8 +31,14 @@ class TestMyEdgeCraftCore(unittest.TestCase):
         df = generate_synthetic_ohlcv("ETHUSDT", num_candles=100, interval="15m")
         df = compute_indicators(df)
 
-        for col in ["EMA_20", "EMA_50", "BB_Upper", "BB_Lower", "RSI", "MACD", "ATR", "Vol_Ratio"]:
+        for col in ["EMA_20", "EMA_50", "BB_Upper", "BB_Lower", "Z_Score", "VWAP", "RSI", "MACD", "ATR", "Vol_Ratio"]:
             self.assertIn(col, df.columns)
+
+        regime = compute_quant_regime(df)
+        self.assertGreaterEqual(regime["hurst"], 0.0)
+        self.assertLessEqual(regime["hurst"], 1.0)
+        self.assertGreaterEqual(regime["reg_r2"], 0.0)
+        self.assertLessEqual(regime["reg_r2"], 1.0)
 
         rsi_last = float(df["RSI"].iloc[-1])
         self.assertGreaterEqual(rsi_last, 0.0)
@@ -39,6 +46,7 @@ class TestMyEdgeCraftCore(unittest.TestCase):
 
         levels = detect_support_resistance(df)
         close_price = float(df["Close"].iloc[-1])
+        self.assertIn("kde_peaks", levels)
         self.assertTrue(len(levels["floors"]) >= 1)
         self.assertTrue(len(levels["ceilings"]) >= 1)
         self.assertTrue(all(f < close_price for f in levels["floors"]))
@@ -101,6 +109,24 @@ class TestMyEdgeCraftCore(unittest.TestCase):
             self.assertGreater(os.path.getsize(out_img), 10000)
             self.assertEqual(res["vision"]["status"], "EdgeCraft ViT Vision Verified")
             self.assertEqual(res["vision"]["patch_tokens"], 576)
+
+    def test_kelly_and_walk_forward_backtester(self):
+        # Positive edge should produce positive fractional Kelly capped at max_risk_pct
+        k_pos = compute_fractional_kelly(win_prob=0.60, rr_ratio=2.0, max_risk_pct=2.0)
+        self.assertGreater(k_pos, 0.0)
+        self.assertLessEqual(k_pos, 2.0)
+
+        # Negative expectancy should return 0.0
+        k_neg = compute_fractional_kelly(win_prob=0.25, rr_ratio=1.0, max_risk_pct=2.0)
+        self.assertEqual(k_neg, 0.0)
+
+        df = generate_synthetic_ohlcv("ETHUSDT", num_candles=220, interval="15m")
+        bt = run_walk_forward_backtest("ETHUSDT", df_raw=df, interval="15m", lookback_bars=80)
+        self.assertEqual(bt["symbol"], "ETHUSDT")
+        self.assertEqual(bt["candles"], 220)
+        self.assertIn("win_rate_pct", bt)
+        self.assertIn("expectancy_r", bt)
+        self.assertIn("sharpe", bt)
 
 
 if __name__ == "__main__":

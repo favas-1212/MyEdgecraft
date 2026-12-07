@@ -101,14 +101,20 @@ def render_terminal_report(scan_data: dict, save_charts: bool = True) -> None:
     top = results[0]["setup"]
     plan = top["trade_plan"]
     sz = top["sizing"]
+    q = top.get("quant", {})
+    beta_str = f" | BTC Beta {q['btc_beta']}" if q.get("btc_beta") is not None else ""
     detail_msg = (
         f"[bold]Top Ranked Asset: {top['symbol']}[/bold] — {top['verdict']}\n"
         f"• Reason: {top['reason']}\n"
+        f"• Quant Math: Z-Score [cyan]{q.get('z_score', 0):+.2f}[/cyan] | "
+        f"VWAP {q.get('vwap_fmt', '--')} ({q.get('dist_vwap_pct', 0):+.2f}%) | "
+        f"Hurst [magenta]{q.get('hurst', 0.5):.2f}[/magenta] ({q.get('regime', '--')}) | "
+        f"R² {q.get('reg_r2', 0):.2f} | Book Imb {q.get('ob_imbalance', 0):+.2f}{beta_str}\n"
         f"• Plan: Entry [cyan]{plan['entry_fmt']}[/cyan]  |  "
         f"Hard SL [red]{plan['sl_fmt']}[/red] (-{plan['risk_pct']}%)  |  "
         f"TP1 [green]{plan['tp1_fmt']}[/green] (1:{plan['rr_tp1']})  |  "
         f"TP2 [green]{plan['tp2_fmt']}[/green] (1:{plan['rr_tp2']})\n"
-        f"• Capital Sizing (₹{sz['capital_inr']:,.0f} @ {sz['leverage']}x): "
+        f"• Kelly Sizing (₹{sz['capital_inr']:,.0f} @ {sz['leverage']}x, p={sz.get('win_prob_est', 0.5):.0%}, Kelly={sz.get('kelly_risk_pct', 0):.2f}%): "
         f"Margin ₹{sz['margin_inr']:,.0f} (${sz['margin_usdt']:.2f})  |  "
         f"Max Risk [red]-₹{sz['est_loss_inr']:.0f}[/red]  |  "
         f"Est Profit TP1 [green]+₹{sz['est_profit_tp1_inr']:.0f}[/green] / TP2 [green]+₹{sz['est_profit_tp2_inr']:.0f}[/green]"

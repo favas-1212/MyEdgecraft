@@ -124,6 +124,62 @@ def fetch_binance_klines(
     raise RuntimeError(f"All Binance endpoints failed for {clean_sym}: {last_err}")
 
 
+def fetch_binance_orderbook(
+    symbol: str, limit: int = 50, timeout: int = 5
+) -> Dict[str, Any]:
+    """
+    Fetches live Level-2 order book depth from Binance and computes
+    Bid-Ask Imbalance and nearest major Bid/Ask liquidity walls.
+    """
+    clean_sym = normalize_binance_symbol(symbol)
+    for base in BINANCE_ENDPOINTS:
+        url = f"{base}/api/v3/depth?symbol={clean_sym}&limit={limit}"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = json.loads(resp.read().decode())
+                bids = [(float(p), float(q)) for p, q in raw.get("bids", [])]
+                asks = [(float(p), float(q)) for p, q in raw.get("asks", [])]
+                if not bids or not asks:
+                    continue
+
+                bid_vol = sum(p * q for p, q in bids)
+                ask_vol = sum(p * q for p, q in asks)
+                total = bid_vol + ask_vol
+                imbalance = (bid_vol - ask_vol) / total if total > 0 else 0.0
+
+                best_bid = bids[0][0]
+                best_ask = asks[0][0]
+                spread_pct = ((best_ask - best_bid) / max(best_bid, 1e-9)) * 100.0
+
+                bid_wall = max(bids, key=lambda x: x[0] * x[1])[0]
+                ask_wall = max(asks, key=lambda x: x[0] * x[1])[0]
+
+                return {
+                    "symbol": clean_sym,
+                    "is_live": True,
+                    "imbalance": round(imbalance, 3),
+                    "bid_notional": round(bid_vol, 2),
+                    "ask_notional": round(ask_vol, 2),
+                    "bid_wall": bid_wall,
+                    "ask_wall": ask_wall,
+                    "spread_pct": round(spread_pct, 4),
+                }
+        except Exception:
+            continue
+
+    return {
+        "symbol": clean_sym,
+        "is_live": False,
+        "imbalance": 0.0,
+        "bid_notional": 0.0,
+        "ask_notional": 0.0,
+        "bid_wall": None,
+        "ask_wall": None,
+        "spread_pct": 0.0,
+    }
+
+
 def fetch_market_data(
     symbol: str, interval: str = "15m", limit: int = 120
 ) -> Dict[str, Any]:

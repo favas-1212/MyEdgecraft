@@ -111,6 +111,11 @@ async function loadCoinDetail(symbol) {
     document.getElementById("cMacd").textContent = s.macd_bullish ? "Bullish Cross" : "Bearish Cross";
     document.getElementById("cFloor").textContent = `${s.nearest_floor_fmt} (-${s.dist_to_floor_pct}%)`;
     document.getElementById("cCeiling").textContent = `${s.nearest_ceiling_fmt} (+${s.dist_to_ceiling_pct}%)`;
+    if (s.quant) {
+      document.getElementById("cQuant").textContent = `Z ${s.quant.z_score >= 0 ? "+" : ""}${s.quant.z_score} | ${s.quant.vwap_fmt}`;
+      document.getElementById("cRegime").textContent = `H=${s.quant.hurst} | R²=${s.quant.reg_r2}`;
+      document.getElementById("cBook").textContent = `${s.quant.ob_imbalance >= 0 ? "+" : ""}${s.quant.ob_imbalance}`;
+    }
 
     const patList = document.getElementById("patternsList");
     patList.innerHTML = "";
