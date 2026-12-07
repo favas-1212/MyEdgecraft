@@ -1,0 +1,31 @@
+# MyEdgeCraft Configuration
+app_name: "MyEdgeCraft AI"
+version: "1.0.0"
+
+# Default Watchlist (Binance Spot/Futures pairs)
+watchlist:
+  - "BTCUSDT"
+  - "ETHUSDT"
+  - "BNBUSDT"
+  - "SUIUSDT"
+  - "SOLUSDT"
+
+# Timeframes
+primary_interval: "15m"
+macro_interval: "1h"
+candles_limit: 120
+
+# Risk & Capital Rules (INR / USDT)
+account:
+  capital_inr: 3000.0
+  usdt_inr_rate: 85.0
+  max_risk_pct: 2.0
+  max_leverage: 3
+  min_rr_ratio: 1.5
+  ceiling_danger_pct: 0.40
+  floor_sweetspot_pct: 0.90
+
+# Dashboard Server
+server:
+  host: "127.0.0.1"
+  port: 8765

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MyEdgeCraft AI — Live Binance Floor Scanner</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>MyEdgeCraft <span class="badge">AI</span></h1>
+        <p class="subtitle">Intraday Floor-First Scanner &amp; Vision Chart Analyzer</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="control-group">
+        <label for="customSymbol">Add/Scan Coin</label>
+        <div class="input-row">
+          <input id="customSymbol" type="text" placeholder="e.g. DOGEUSDT" />
+          <button id="addCoinBtn" class="btn btn-secondary">Go</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label for="intervalSelect">Timeframe</label>
+        <select id="intervalSelect">
+          <option value="5m">5m Scalp</option>
+          <option value="15m" selected>15m Intraday</option>
+          <option value="1h">1h Swing</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="capitalInput">Capital (₹)</label>
+        <input id="capitalInput" type="number" value="3000" min="100" step="100" />
+      </div>
+
+      <div class="control-group">
+        <label for="leverageSelect">Leverage</label>
+        <select id="leverageSelect">
+          <option value="1">1x (Spot)</option>
+          <option value="2">2x Safe</option>
+          <option value="3" selected>3x Max</option>
+        </select>
+      </div>
+
+      <button id="scanBtn" class="btn btn-primary">Scan Watchlist</button>
+      <label class="toggle-wrap">
+        <input type="checkbox" id="autoRefreshChk" />
+        <span>Auto 30s</span>
+      </label>
+    </div>
+  </header>
+
+  <section class="status-strip">
+    <div id="btcPill" class="pill">BTC Leader: Loading...</div>
+    <div id="sourcePill" class="pill">Source: Connecting...</div>
+    <div id="timePill" class="pill">Last Scan: --</div>
+  </section>
+
+  <main class="layout">
+    <!-- Left Watchlist -->
+    <aside class="panel watchlist-panel">
+      <div class="panel-header">
+        <h2>Ranked Watchlist</h2>
+        <span class="hint">Best setups first</span>
+      </div>
+      <div id="watchlistContainer" class="watchlist"></div>
+    </aside>
+
+    <!-- Center Chart -->
+    <section class="panel chart-panel">
+      <div class="panel-header">
+        <div>
+          <h2 id="chartTitle">ETHUSDT (15m)</h2>
+          <span id="chartSub" class="hint">Loading live candles...</span>
+        </div>
+        <div class="tab-buttons">
+          <button id="tabInteractive" class="tab-btn active">Interactive Canvas</button>
+          <button id="tabEdgeCraft" class="tab-btn">EdgeCraft ViT Render</button>
+        </div>
+      </div>
+
+      <div id="interactiveView" class="chart-box">
+        <canvas id="candleCanvas"></canvas>
+        <div id="chartLegend" class="chart-legend">
+          <span class="leg ema20">EMA 20</span>
+          <span class="leg ema50">EMA 50</span>
+          <span class="leg flr">Floor (Support)</span>
+          <span class="leg ceil">Ceiling (Resistance)</span>
+          <span class="leg tp">TP Zone</span>
+          <span class="leg sl">SL Zone</span>
+        </div>
+      </div>
+
+      <div id="visionView" class="chart-box hidden">
+        <img id="visionChartImg" alt="EdgeCraft ViT Annotated Chart" />
+        <div id="visionStats" class="vision-stats"></div>
+      </div>
+    </section>
+
+    <!-- Right Trade Plan & Sizing -->
+    <aside class="panel plan-panel">
+      <div id="verdictBanner" class="verdict-banner">
+        <div class="verdict-top">
+          <span id="gradeBadge" class="grade-badge">--</span>
+          <span id="scoreText" class="score-text">Score --%</span>
+        </div>
+        <h3 id="verdictText">Analyzing...</h3>
+        <p id="verdictReason">Scanning floors, ceilings, and BTC alignment...</p>
+      </div>
+
+      <div class="card-section">
+        <h4>Trade Plan (Scale-Out 1:2+ System)</h4>
+        <div class="metrics-grid">
+          <div class="metric">
+            <span class="m-label">Entry Zone</span>
+            <span id="mEntry" class="m-val blue">--</span>
+          </div>
+          <div class="metric">
+            <span class="m-label">Hard Stop-Loss</span>
+            <span id="mSl" class="m-val red">--</span>
+          </div>
+          <div class="metric">
+            <span class="m-label">TP1 (Sell 65%)</span>
+            <span id="mTp1" class="m-val green">--</span>
+          </div>
+          <div class="metric">
+            <span class="m-label">TP2 (Runner 35%)</span>
+            <span id="mTp2" class="m-val green">--</span>
+          </div>
+        </div>
+        <div class="rr-bar">
+          <span>Risk / Reward:</span>
+          <strong id="mRR">1:--</strong>
+        </div>
+      </div>
+
+      <div class="card-section">
+        <h4>INR Position Sizing (2% Max Risk)</h4>
+        <div class="sizing-list">
+          <div class="s-row"><span>Order Margin</span><strong id="sMargin">--</strong></div>
+          <div class="s-row"><span>Max Risk if SL Hits</span><strong id="sLoss" class="red">--</strong></div>
+          <div class="s-row"><span>Est. Profit @ TP1</span><strong id="sProfit1" class="green">--</strong></div>
+          <div class="s-row"><span>Est. Profit @ TP2</span><strong id="sProfit2" class="green">--</strong></div>
+        </div>
+      </div>
+
+      <div class="card-section">
+        <h4>Technical &amp; Macro Context</h4>
+        <div class="sizing-list">
+          <div class="s-row"><span>15m Trend</span><strong id="cTrend">--</strong></div>
+          <div class="s-row"><span>1h Macro</span><strong id="cMacro">--</strong></div>
+          <div class="s-row"><span>RSI (14)</span><strong id="cRsi">--</strong></div>
+          <div class="s-row"><span>MACD</span><strong id="cMacd">--</strong></div>
+          <div class="s-row"><span>Nearest Floor</span><strong id="cFloor" class="green">--</strong></div>
+          <div class="s-row"><span>Nearest Ceiling</span><strong id="cCeiling" class="amber">--</strong></div>
+        </div>
+      </div>
+
+      <div class="card-section">
+        <h4>Recent Candlestick Patterns</h4>
+        <div id="patternsList" class="patterns-list"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

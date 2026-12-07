@@ -1,0 +1,28 @@
+# Python virtual environments & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Matplotlib & runtime caches
+.mplcache/
+outputs/*.png
+outputs/*.jpg
+outputs/*.txt
+outputs/*.log
+!outputs/.gitkeep
+
+# Environment & secrets
+.env
+.env.*
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
